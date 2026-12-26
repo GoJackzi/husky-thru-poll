@@ -97,7 +97,10 @@ thru txn make-state-proof creating <poll-account>
 ## Web app
 
 `web/` is a static site — no build step, no dependencies, hosted on GitHub
-Pages via the workflow in `.github/workflows/pages.yml`. Serve it anywhere:
+Pages from `docs/` (a copy of `web/`; GitHub Actions is unavailable on
+this account due to a billing lock, so the Pages workflow in
+`.github/workflows/pages.yml` is kept for later — keep `docs/` in sync
+with `web/` when editing). Serve it anywhere:
 
 ```bash
 cd web && python3 -m http.server 8000   # then open http://localhost:8000
