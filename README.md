@@ -2,8 +2,9 @@
 
 An on-chain poll service on the [Thru](https://thru.org) Betanet: a C program
 anyone can create polls with (question + 2–4 options), one vote per wallet
-enforced on-chain, plus a dependency-free static web page that reads live
-results straight from the poll account.
+enforced on-chain, plus a dependency-free static web page (dark glass card, gradient glow,
+animated result bars, phone-first) that reads live results straight from
+the poll account.
 
 **Live frontend: https://gojackzi.github.io/husky-thru-poll/**
 

@@ -19,41 +19,37 @@
 </header>
 
 <main>
-  <section class="swap-card" aria-label="Poll">
-    <div class="swap-head">
-      <h1>Poll</h1>
-      <span class="slippage" id="total-votes">— votes</span>
+  <section class="poll-card" aria-label="Poll">
+    <p class="eyebrow">On-chain poll · Thru Betanet</p>
+    <h1 class="question" id="question">Loading poll…</h1>
+    <div class="meta-row">
+      <span class="meta-pill"><strong id="total-votes">—</strong>&nbsp;<span id="total-label">votes</span></span>
+      <span class="meta-pill">🐺 1 vote / wallet</span>
+      <span class="meta-pill">⚡ live results</span>
     </div>
-    <p class="question" id="question">Loading poll from Betanet…</p>
-    <div id="options" role="radiogroup" aria-label="Poll options"></div>
-    <button id="vote-wallet" class="swap-btn" type="button">Connect wallet to vote</button>
-    <p class="hint center" id="connect-status">Loading the Thru wallet…</p>
-    <p class="hint center" id="vote-status"></p>
+    <div id="options" role="radiogroup" aria-label="Poll options">
+      <div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div>
+    </div>
+    <button id="vote-wallet" class="vote-btn" type="button">Connect wallet to vote</button>
+    <p class="status-line" id="connect-status">Loading the Thru wallet…</p>
+    <p class="status-line" id="vote-status" hidden></p>
     <div class="wallet-row">
       <span class="mono" id="connected-address"></span>
       <button id="disconnect-wallet" class="ghost" hidden>Disconnect</button>
     </div>
     <details class="advanced">
-      <summary>Vote via CLI</summary>
-      <p class="hint">Pick an option above, then run this with the Thru CLI.
-      Your fee-payer pubkey is your voter identity — one vote per wallet,
-      enforced on-chain. The browser wallet creates its own passkey account,
-      separate from any CLI wallet.</p>
+      <summary>On-chain details &amp; CLI</summary>
+      <dl>
+        <dt>Poll account</dt><dd class="mono"><a id="poll-link" target="_blank" rel="noopener">—</a></dd>
+        <dt>Program</dt><dd class="mono"><a id="program-link" target="_blank" rel="noopener">—</a></dd>
+        <dt>Creator</dt><dd class="mono" id="creator">—</dd>
+        <dt>Block height</dt><dd id="height">—</dd>
+      </dl>
+      <p class="hint">Question, options, counts and voter list live in the poll account on Betanet — this page just reads them. Testnet only. Pick an option above, then vote via CLI if you prefer:</p>
       <pre id="cli-command">Pick an option to generate the command.</pre>
       <button id="copy-cli" class="ghost">Copy command</button>
+      <p class="hint">Your fee-payer pubkey is your voter identity — one vote per wallet, enforced on-chain. The browser wallet creates its own passkey account, separate from any CLI wallet.</p>
     </details>
-  </section>
-
-  <section class="pool-card">
-    <h2>On-chain</h2>
-    <dl>
-      <dt>Poll account</dt><dd class="mono"><a id="poll-link" target="_blank" rel="noopener">—</a></dd>
-      <dt>Program</dt><dd class="mono"><a id="program-link" target="_blank" rel="noopener">—</a></dd>
-      <dt>Creator</dt><dd class="mono" id="creator">—</dd>
-      <dt>Block height</dt><dd id="height">—</dd>
-    </dl>
-    <p class="hint">Question, options, counts and voter list all live in the poll
-    account on Betanet — this page just reads them. Testnet only.</p>
   </section>
 </main>
 
@@ -73,7 +69,7 @@
 </div>
 
 <footer>
-  Open source: <a href="https://github.com/GoJackzi/husky-thru-poll" target="_blank" rel="noopener">github.com/GoJackzi/husky-thru-poll</a>
+  🐺 Open source: <a href="https://github.com/GoJackzi/husky-thru-poll" target="_blank" rel="noopener">github.com/GoJackzi/husky-thru-poll</a>
   · Poll created by husky · Betanet test tokens only
 </footer>
 
@@ -93,27 +89,33 @@ function myVote() {
 function render() {
   if (!poll) return;
   $("question").textContent = poll.question;
-  $("total-votes").textContent = `${poll.totalVotes} vote${poll.totalVotes === 1 ? "" : "s"}`;
+  $("total-votes").textContent = poll.totalVotes;
+  $("total-label").textContent = poll.totalVotes === 1 ? "vote" : "votes";
   $("creator").textContent = poll.creator;
   const mine = myVote();
+  const maxVotes = Math.max(0, ...poll.options.map((o) => o.votes));
   $("options").innerHTML = "";
   poll.options.forEach((opt, i) => {
     const pct = poll.totalVotes ? Math.round((opt.votes / poll.totalVotes) * 100) : 0;
+    const leading = opt.votes > 0 && opt.votes === maxVotes;
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "option" + (selected === i ? " selected" : "") + (mine?.choice === i ? " mine" : "");
     btn.setAttribute("role", "radio");
     btn.setAttribute("aria-checked", selected === i ? "true" : "false");
+    btn.setAttribute("aria-label", `${opt.text}, ${opt.votes} votes, ${pct} percent`);
     btn.innerHTML = `<span class="option-bar" style="width:${pct}%"></span>
-      <span class="option-text"></span>
-      <span class="option-count">${opt.votes} · ${pct}%${mine?.choice === i ? " ✓ you" : ""}</span>`;
+      <span class="option-badge">${mine?.choice === i ? "✓" : "ABCD"[i] || i + 1}</span>
+      <span class="option-main"><span class="option-text"></span>
+      <span class="option-sub">${mine?.choice === i ? "✓ your vote" : leading ? '<span class="lead">● leading</span>' : "tap to pick"}</span></span>
+      <span class="option-pct"><b>${pct}%</b><span>${opt.votes} vote${opt.votes === 1 ? "" : "s"}</span></span>`;
     btn.querySelector(".option-text").textContent = opt.text;
     btn.addEventListener("click", () => { selected = i; render(); updateCli(); });
     $("options").appendChild(btn);
   });
-  $("vote-wallet").textContent = mine ? "You already voted"
+  $("vote-wallet").textContent = mine ? "✓ You already voted"
     : !connected ? "Connect wallet to vote"
-    : selected === null ? "Pick an option" : `Vote: ${poll.options[selected].text}`;
+    : selected === null ? "Pick an option above" : `Vote for ${poll.options[selected].text} →`;
   $("vote-wallet").disabled = !!mine || (connected && selected === null);
   updateCli();
 }
@@ -199,7 +201,7 @@ async function startConnect() {
 preloadWallet()
   .then(() => { if (!connected && !connectPromise) {
     $("connect-wallet").textContent = "Connect wallet";
-    setConnectStatus("Wallet ready — tap Connect wallet and a popup will open to sign in.");
+    setConnectStatus("Wallet ready — tap Connect wallet, sign in with Face ID / passkey.");
   }})
   .catch((err) => { if (!connected && !connectPromise) {
     $("connect-wallet").textContent = "Retry loading wallet";
@@ -217,7 +219,7 @@ $("vote-wallet").addEventListener("click", async () => {
   if (!connected) { await startConnect(); return; }
   if (selected === null || myVote()) return;
   $("vote-wallet").disabled = true;
-  $("vote-status").textContent = "Waiting for wallet approval…";
+  $("vote-status").hidden = false; $("vote-status").textContent = "Waiting for wallet approval…";
   openModal("Approve vote");
   $("modal-status").textContent = "Approve the vote in the Thru wallet below.";
   try {
@@ -226,12 +228,12 @@ $("vote-wallet").addEventListener("click", async () => {
       instructionBytes: buildVoteInstructionBytes(selected),
       readWriteAddresses: [POLL], readOnlyAddresses: [],
     });
-    $("vote-status").textContent = `Vote submitted: ${sig}`;
+    $("vote-status").hidden = false; $("vote-status").textContent = `✓ Vote submitted: ${sig}`;
     closeModal();
     setTimeout(refresh, 4000);
   } catch (err) {
     console.error("vote", err);
-    $("vote-status").textContent = `⚠️ ${err.message}`;
+    $("vote-status").hidden = false; $("vote-status").textContent = `⚠️ ${err.message}`;
     $("modal-status").textContent = `⚠️ ${err.message}`;
     openModal("Approve vote");
   } finally { render(); }
