@@ -8,7 +8,16 @@
 // even appeared, so tapping Connect looked like nothing happened. The
 // bundled build is one file. It is preloaded when the page opens (not on
 // tap) and the button shows its loading state, so Connect opens the
-// wallet window immediately. The wallet runs in Thru's hosted iframe
+// wallet sheet immediately.
+//
+// Modal mode only (the SDK's designed flow): initialize() injects the
+// hidden full-screen wallet iframe on <body>; connect() and
+// signTransaction() show the wallet's own sheet overlay. Do NOT
+// mountInline() into a popup we hide/show: signTransaction always calls
+// showModal(), moving the iframe out of the inline container (a DOM move
+// reloads the iframe), then ui_show moves it back — the sign request is
+// lost to the reloading frame and approval renders blank forever
+// (bug hit live 2026-12-29). The wallet runs in Thru's hosted iframe
 // (https://app.tid.sh/embedded, per thru.org docs); this page never sees
 // keys or passkeys.
 
@@ -58,10 +67,10 @@ export function preloadWallet() {
       wallet.on("accountChanged", ({ accounts }) => {
         connectedAddress = accounts?.[0]?.address ?? connectedAddress;
       });
-      // Deliberately do NOT await initialize() here: it waits for the
-      // iframe "ready" postMessage, and if that stalls the Connect tap
-      // looks dead. connectWallet mounts the wallet inline (visible)
-      // first, so the user always sees the wallet window loading.
+      // Start initialize() now (injects hidden wallet iframe + ready
+      // handshake) but don't block the button on it: connect()
+      // awaits initialize internally if it is still in flight.
+      wallet.initialize().catch((err) => console.warn("wallet initialize", err));
       return wallet;
     })().catch((err) => {
       wallet = null;
@@ -72,15 +81,9 @@ export function preloadWallet() {
   return walletReady;
 }
 
-/** Open the wallet window and run the connect flow. */
-export async function connectWallet(container) {
+/** Open the wallet sheet (SDK overlay) and run the connect flow. */
+export async function connectWallet() {
   const w = await preloadWallet();
-  if (container && typeof w.mountInline === "function") {
-    container.hidden = false;
-    // Fire and forget: mountInline resolves after iframe ready, but the
-    // iframe element is appended (visible) right away.
-    w.mountInline(container).catch((err) => console.warn("wallet mountInline", err));
-  }
   const result = await w.connect({
     metadata: {
       appId: window.location.origin,
@@ -109,7 +112,7 @@ export async function signAndSubmit({ programAddress, instructionBytes, readWrit
   // SDK 0.5.6: signTransaction lives on wallet.thru (IThruChain), NOT on
   // BrowserSDK itself — wallet.signTransaction is undefined (bug hit live
   // 2026-12-29). Intent shape per @thru/sdk ThruTransactionIntent.
-  const signedBase64 = await wallet.thru.signTransaction({
+  const signedBase64 = await withTimeout(wallet.thru.signTransaction({
     walletAddress: connectedAddress,
     programAddress,
     instructionData: bytesToBase64(instructionBytes),
@@ -120,7 +123,7 @@ export async function signAndSubmit({ programAddress, instructionBytes, readWrit
       programAddress,
       instruction: "Vote in poll",
     },
-  });
+  }), 240000, "Wallet approval");
   const thru = wallet.getThru();
   const signature = await thru.transactions.send(base64ToBytes(signedBase64));
   return typeof signature === "string" ? signature : String(signature?.signature ?? signature);

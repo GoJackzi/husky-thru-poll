@@ -53,20 +53,6 @@
   </section>
 </main>
 
-<div id="wallet-modal" class="modal-overlay" hidden>
-  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modal-title">
-    <div class="modal-head">
-      <h2 id="modal-title">Connect wallet</h2>
-      <button id="modal-close" class="modal-close" type="button" aria-label="Close">✕</button>
-    </div>
-    <p class="hint" id="modal-status">Opening wallet…</p>
-    <div id="wallet-container"></div>
-    <p class="hint modal-note">Sign in with Face ID / passkey in the Thru wallet above.
-    The browser wallet creates its own passkey account, separate from any CLI wallet.
-    This page never sees your keys.</p>
-    <button id="modal-disconnect" class="ghost modal-disconnect" type="button" hidden>Disconnect wallet</button>
-  </div>
-</div>
 
 <footer>
   🐺 Open source: <a href="https://github.com/GoJackzi/husky-thru-poll" target="_blank" rel="noopener">github.com/GoJackzi/husky-thru-poll</a>
@@ -146,52 +132,31 @@ async function refresh() {
 }
 $("copy-cli").addEventListener("click", () => navigator.clipboard?.writeText($("cli-command").textContent));
 
-// ---- Connect / approve popup (same pattern as Husky Swap) ----
-let connectPromise = null, lastFocus = null;
+// ---- Wallet connect (SDK sheet overlay; see wallet.js) ----
 const shortAddr = (a) => a && a.length > 12 ? `${a.slice(0, 6)}…${a.slice(-4)}` : a;
 const friendlyErr = (err) => /dynamically imported module|Failed to fetch/i.test(err.message)
   ? "Wallet failed to load — check your connection and tap Connect wallet to retry." : err.message;
-function setConnectStatus(t) { $("connect-status").textContent = t; $("modal-status").textContent = t; }
-function openModal(title) {
-  if (title) $("modal-title").textContent = title;
-  if ($("wallet-modal").hidden) {
-    lastFocus = document.activeElement;
-    $("wallet-modal").hidden = false;
-    document.body.classList.add("modal-open");
-    $("modal-close").focus();
-  }
-}
-function closeModal() {
-  $("wallet-modal").hidden = true;
-  document.body.classList.remove("modal-open");
-  lastFocus?.focus?.();
-}
-$("modal-close").addEventListener("click", closeModal);
-$("wallet-modal").addEventListener("click", (e) => { if (e.target === $("wallet-modal")) closeModal(); });
-document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("wallet-modal").hidden) closeModal(); });
+function setConnectStatus(t) { $("connect-status").textContent = t; }
 function renderConnected() {
   $("connected-address").textContent = connected || "";
   $("disconnect-wallet").hidden = !connected;
-  $("modal-disconnect").hidden = !connected;
   $("connect-wallet").textContent = connected ? shortAddr(connected) : "Connect wallet";
   $("connect-wallet").title = connected || "";
   render();
 }
 async function startConnect() {
-  openModal("Connect wallet");
   if (connected) { setConnectStatus(`Connected as ${connected}`); return true; }
   if (!connectPromise) {
-    setConnectStatus("Opening wallet… sign in with Face ID / passkey below.");
-    connectPromise = connectWallet($("wallet-container"))
+    setConnectStatus("Opening wallet… sign in with Face ID / passkey in the wallet popup.");
+    connectPromise = connectWallet()
       .then((addr) => {
         connected = addr; renderConnected();
         setConnectStatus(myVote() ? "Connected — you already voted in this poll." : "Connected. Pick an option and vote.");
-        closeModal(); return true;
+        return true;
       })
       .catch((err) => {
         console.error("connect wallet", err);
         setConnectStatus(`⚠️ ${friendlyErr(err)}`);
-        if ($("wallet-modal").hidden) openModal("Connect wallet");
         return false;
       })
       .finally(() => { connectPromise = null; });
@@ -210,18 +175,14 @@ preloadWallet()
 $("connect-wallet").addEventListener("click", startConnect);
 async function doDisconnect() {
   await disconnectWallet(); connected = null; renderConnected();
-  setConnectStatus("Disconnected. Tap Connect wallet to sign in again."); closeModal();
 }
 $("disconnect-wallet").addEventListener("click", doDisconnect);
-$("modal-disconnect").addEventListener("click", doDisconnect);
 
 $("vote-wallet").addEventListener("click", async () => {
   if (!connected) { await startConnect(); return; }
   if (selected === null || myVote()) return;
   $("vote-wallet").disabled = true;
   $("vote-status").hidden = false; $("vote-status").textContent = "Waiting for wallet approval…";
-  openModal("Approve vote");
-  $("modal-status").textContent = "Approve the vote in the Thru wallet below.";
   try {
     const sig = await signAndSubmit({
       programAddress: PROGRAM,
@@ -229,13 +190,10 @@ $("vote-wallet").addEventListener("click", async () => {
       readWriteAddresses: [POLL], readOnlyAddresses: [],
     });
     $("vote-status").hidden = false; $("vote-status").textContent = `✓ Vote submitted: ${sig}`;
-    closeModal();
     setTimeout(refresh, 4000);
   } catch (err) {
     console.error("vote", err);
     $("vote-status").hidden = false; $("vote-status").textContent = `⚠️ ${err.message}`;
-    $("modal-status").textContent = `⚠️ ${err.message}`;
-    openModal("Approve vote");
   } finally { render(); }
 });
 
