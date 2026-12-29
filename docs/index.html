@@ -133,6 +133,7 @@ async function refresh() {
 $("copy-cli").addEventListener("click", () => navigator.clipboard?.writeText($("cli-command").textContent));
 
 // ---- Wallet connect (SDK sheet overlay; see wallet.js) ----
+let connectPromise = null;
 const shortAddr = (a) => a && a.length > 12 ? `${a.slice(0, 6)}…${a.slice(-4)}` : a;
 const friendlyErr = (err) => /dynamically imported module|Failed to fetch/i.test(err.message)
   ? "Wallet failed to load — check your connection and tap Connect wallet to retry." : err.message;
