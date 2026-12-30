@@ -61,7 +61,9 @@
 
 <script type="module">
 import { getHeight, getAccount, decodePoll, buildVoteInstructionBytes, buildVoteInstructionHex } from "./thru.js";
-import { preloadWallet, connectWallet, disconnectWallet, signAndSubmit, getConnectedAddress } from "./wallet.js";
+import { preloadWallet, connectWallet, disconnectWallet, signAndSubmit, getConnectedAddress, txExplorerUrl } from "./wallet.js";
+const txLink = (sig) => `<a href="${txExplorerUrl(sig)}" target="_blank" rel="noopener" style="word-break:break-all">${sig}</a> <button type="button" onclick="navigator.clipboard&&navigator.clipboard.writeText('${sig}');this.textContent='Copied \u2713'">Copy tx id</button>`;
+let votePending = false;
 
 const PROGRAM = "tabkb7NSiCnUactTjnveUtGGeEBz79NhnYlPm1gtlckM90";
 const POLL = "tarO2q-PhQJ2FRmpATWwE6_MclUmt-c2eieKb2ZsOwLNO6";
@@ -102,7 +104,7 @@ function render() {
   $("vote-wallet").textContent = mine ? "✓ You already voted"
     : !connected ? "Connect wallet to vote"
     : selected === null ? "Pick an option above" : `Vote for ${poll.options[selected].text} →`;
-  $("vote-wallet").disabled = !!mine || (connected && selected === null);
+  $("vote-wallet").disabled = votePending || !!mine || (connected && selected === null);
   updateCli();
 }
 function updateCli() {
@@ -180,22 +182,26 @@ async function doDisconnect() {
 $("disconnect-wallet").addEventListener("click", doDisconnect);
 
 $("vote-wallet").addEventListener("click", async () => {
+  if (votePending) return;
   if (!connected) { await startConnect(); return; }
   if (selected === null || myVote()) return;
+  votePending = true;
   $("vote-wallet").disabled = true;
-  $("vote-status").hidden = false; $("vote-status").textContent = "Waiting for wallet approval…";
+  $("vote-status").hidden = false; $("vote-status").textContent = "Waiting for wallet approval… (one approval)";
   try {
     const sig = await signAndSubmit({
       programAddress: PROGRAM,
-      instructionBytes: buildVoteInstructionBytes(selected),
+      buildInstruction: (idx) => buildVoteInstructionBytes(selected, idx(POLL)),
       readWriteAddresses: [POLL], readOnlyAddresses: [],
     });
-    $("vote-status").hidden = false; $("vote-status").textContent = `✓ Vote submitted: ${sig}`;
-    setTimeout(refresh, 4000);
+    $("vote-status").hidden = false;
+    $("vote-status").innerHTML = `✓ Vote confirmed! Tx: ${txLink(sig)}`;
+    await refresh();
   } catch (err) {
     console.error("vote", err);
-    $("vote-status").hidden = false; $("vote-status").textContent = `⚠️ ${err.message}`;
-  } finally { render(); }
+    $("vote-status").hidden = false;
+    $("vote-status").innerHTML = `⚠️ ${err.message}` + (err.signature ? `<br>Tx: ${txLink(err.signature)}` : "");
+  } finally { votePending = false; render(); }
 });
 
 refresh();
